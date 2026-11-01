@@ -2,6 +2,7 @@ import { Booking } from "@prisma/client";
 
 export interface BookingResponse {
   id: string;
+  bookingReference: string;
   userId: string;
   businessId: string;
   businessName: string;
@@ -29,6 +30,7 @@ export const toBookingResponse = (booking: Booking): BookingResponse => {
 
   return {
     id: booking.id,
+    bookingReference: booking.bookingReference,
     userId: booking.userId,
     businessId: booking.businessId,
     businessName: booking.businessName,

@@ -10,7 +10,8 @@ datasource db {
 }
 
 model Booking {
-    id String @id @default(uuid())
+    id               String @id @default(uuid())
+    bookingReference String @unique
 
     // Ownership
     userId     String @map("user_id")

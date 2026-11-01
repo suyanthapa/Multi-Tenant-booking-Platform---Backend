@@ -1,4 +1,5 @@
 import { Booking, BookingStatus } from "@prisma/client";
+import { randomBytes } from "crypto";
 import {
   NotFoundError,
   BookingConflictError,
@@ -182,6 +183,9 @@ class BookingService {
     console.log("Active resources fetched:", allResources);
 
     const bookingDate = new Date();
+    const bookingReference = `BK-${randomBytes(4)
+      .toString("hex")
+      .toUpperCase()}`;
 
     // Create booking with snapshot data
     return bookingRepository.createForAvailableResource(
@@ -191,6 +195,7 @@ class BookingService {
       endTime,
       {
         userId: userId,
+        bookingReference,
         vendorId: business.vendorId,
         businessId: business.businessId,
         bookingDate: bookingDate,
