@@ -5,14 +5,92 @@ import { z } from "zod";
  */
 
 export const createBookingSchema = z.object({
-  body: z.object({
-    businessId: z.string().min(1, "Business ID is required"),
-    businessName: z.string().min(1, "Business name is required"),
-    categoryId: z.string().uuid("Invalid category ID"),
-    categoryName: z.string().min(1, "Category name is required"),
-    startTime: z.string().datetime("Invalid start time"),
-    endTime: z.string().datetime("Invalid end time"),
-  }),
+  body: z
+    .object({
+      businessId: z.string().min(1, "Business ID is required"),
+      categoryId: z.string().uuid("Invalid category ID"),
+      checkIn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
+      checkOut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
+      notes: z
+        .string()
+        .trim()
+        .max(1000, "Notes cannot exceed 1000 characters")
+        .optional(),
+    })
+    .superRefine((data, ctx) => {
+      const checkIn = new Date(`${data.checkIn}T00:00:00Z`);
+      const checkOut = new Date(`${data.checkOut}T00:00:00Z`);
+
+      if (Number.isNaN(checkIn.getTime())) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["checkIn"],
+          message: "Invalid check-in date",
+        });
+      }
+
+      if (Number.isNaN(checkOut.getTime())) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["checkOut"],
+          message: "Invalid check-out date",
+        });
+      }
+
+      if (
+        !Number.isNaN(checkIn.getTime()) &&
+        !Number.isNaN(checkOut.getTime()) &&
+        checkIn >= checkOut
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["checkOut"],
+          message: "Check-out date must be after check-in date",
+        });
+      }
+    }),
+});
+
+export const bookingPreviewSchema = z.object({
+  body: z
+    .object({
+      businessId: z.string().min(1, "Business ID is required"),
+      categoryId: z.string().uuid("Invalid category ID"),
+      checkIn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
+      checkOut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
+    })
+    .superRefine((data, ctx) => {
+      const checkIn = new Date(`${data.checkIn}T00:00:00Z`);
+      const checkOut = new Date(`${data.checkOut}T00:00:00Z`);
+
+      if (Number.isNaN(checkIn.getTime())) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["checkIn"],
+          message: "Invalid check-in date",
+        });
+      }
+
+      if (Number.isNaN(checkOut.getTime())) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["checkOut"],
+          message: "Invalid check-out date",
+        });
+      }
+
+      if (
+        !Number.isNaN(checkIn.getTime()) &&
+        !Number.isNaN(checkOut.getTime()) &&
+        checkIn >= checkOut
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["checkOut"],
+          message: "Check-out date must be after check-in date",
+        });
+      }
+    }),
 });
 
 export const updateBookingSchema = z.object({
@@ -189,6 +267,7 @@ export const getVendorResourceStatsSchema = z.object({
 
 // Booking Types
 export type CreateBookingInput = z.infer<typeof createBookingSchema>["body"];
+export type BookingPreviewInput = z.infer<typeof bookingPreviewSchema>["body"];
 export type UpdateBookingInput = z.infer<typeof updateBookingSchema>["body"];
 export type CancelBookingInput = z.infer<typeof cancelBookingSchema>["body"];
 export type GetBookingsInput = z.infer<typeof getBookingsSchema>["query"];

@@ -1,5 +1,6 @@
 import { Booking, BookingStatus, Prisma } from "@prisma/client";
 import Database from "../config/database";
+import { BookingConflictError } from "../utils/errors";
 
 export class BookingRepository {
   private prisma = Database.getInstance();
@@ -10,6 +11,59 @@ export class BookingRepository {
   async create(data: Prisma.BookingCreateInput): Promise<Booking> {
     return this.prisma.booking.create({
       data,
+    });
+  }
+
+  async createForAvailableResource(
+    resourceIds: string[],
+    lockKey: string,
+    startTime: Date,
+    endTime: Date,
+    data: Omit<Prisma.BookingCreateInput, "resourceId">,
+  ): Promise<Booking> {
+    const prisma = this.prisma;
+    return prisma.$transaction(async (tx) => {
+      const sortedResourceIds = [...resourceIds].sort();
+      // All resources in a category share this lock. Locking once avoids
+      // holding one lock per resource while concurrent requests are queued.
+      await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(hashtext(${lockKey}))
+      `;
+
+      const conflictingBookings = await tx.booking.findMany({
+        where: {
+          resourceId: { in: sortedResourceIds },
+          status: {
+            in: [
+              BookingStatus.PENDING,
+              BookingStatus.CONFIRMED,
+              BookingStatus.IN_PROGRESS,
+            ],
+          },
+          startTime: { lt: endTime },
+          endTime: { gt: startTime },
+        },
+        select: { resourceId: true },
+      });
+      const occupiedResourceIds = new Set(
+        conflictingBookings.map((booking) => booking.resourceId),
+      );
+      const resourceId = sortedResourceIds.find(
+        (id) => !occupiedResourceIds.has(id),
+      );
+
+      if (!resourceId) {
+        throw new BookingConflictError(
+          "No available resources for the selected time slot. Please choose another time.",
+        );
+      }
+
+      return tx.booking.create({
+        data: { ...data, resourceId },
+      });
+    }, {
+      maxWait: 10_000,
+      timeout: 10_000,
     });
   }
 

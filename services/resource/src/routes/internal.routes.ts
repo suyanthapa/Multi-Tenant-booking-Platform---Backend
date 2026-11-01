@@ -4,6 +4,12 @@ import ResourceInternalController from "../controllers/internal/resource.interna
 
 const internalRoutes = Router();
 
+internalRoutes.get(
+  "/categories/:categoryId",
+  internalAuthMiddleware,
+  ResourceInternalController.getCategoryById,
+);
+
 // routes/internal.routes.ts
 internalRoutes.post(
   "/categories/:categoryId/exists",

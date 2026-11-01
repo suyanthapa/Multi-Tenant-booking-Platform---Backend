@@ -11,11 +11,17 @@ import { calculateRefund } from "../config/cancellationPolicy";
 
 export interface CreateBookingDTO {
   businessId: string;
-  businessName: string;
   categoryId: string;
-  categoryName: string;
-  startTime: string;
-  endTime: string;
+  checkIn: string;
+  checkOut: string;
+  notes?: string;
+}
+
+export interface BookingPreviewDTO {
+  businessId: string;
+  categoryId: string;
+  checkIn: string;
+  checkOut: string;
 }
 
 export interface UpdateBookingDTO {
@@ -45,6 +51,95 @@ export interface CancellationResult {
 }
 
 class BookingService {
+  async previewBooking(data: BookingPreviewDTO) {
+    const startTime = new Date(`${data.checkIn}T00:00:00Z`);
+    const endTime = new Date(`${data.checkOut}T00:00:00Z`);
+
+    if (
+      Number.isNaN(startTime.getTime()) ||
+      Number.isNaN(endTime.getTime()) ||
+      startTime >= endTime
+    ) {
+      throw new InvalidBookingError("Check-out date must be after check-in date");
+    }
+
+    const business = await businessClient.validateBusiness(data.businessId);
+    if (!business) {
+      throw new NotFoundError("Business does not exist");
+    }
+
+    const category = await resourceClient.validateResourceCategory(
+      data.categoryId,
+    );
+    if (category.businessId !== business.businessId) {
+      throw new InvalidBookingError(
+        "The selected category does not belong to this business",
+      );
+    }
+
+    const resources = await resourceClient.getActiveResources(data.categoryId);
+    if (!resources || resources.length === 0) {
+      throw new NotFoundError("No active resources found for this category");
+    }
+
+    const unavailableResourceIds = await bookingRepository.findUnavailableResources(
+      resources.map((resource) => resource.id),
+      startTime,
+      endTime,
+    );
+    const available = resources.some(
+      (resource) => !unavailableResourceIds.includes(resource.id),
+    );
+
+    if (!available) {
+      throw new BookingConflictError(
+        `${category.name} is not available for the selected dates`,
+      );
+    }
+
+    const nights = Math.ceil(
+      (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60 * 24),
+    );
+    const pricePerNight = Number(category.price);
+    const businessImage =
+      business.images?.find((image) => image.isCover)?.url ??
+      business.images?.[0]?.url ??
+      null;
+    const roomImage =
+      category.images?.find((image) => image.isCover)?.url ??
+      category.images?.[0]?.url ??
+      null;
+    const address = business.address;
+    const location = [address?.city, address?.state, address?.country]
+      .filter(Boolean)
+      .join(", ");
+
+    return {
+      business: {
+        id: business.businessId,
+        name: business.businessName,
+        location,
+        image: businessImage,
+      },
+      room: {
+        categoryId: data.categoryId,
+        type: category.name,
+        image: roomImage,
+      },
+      stay: {
+        checkIn: data.checkIn,
+        checkOut: data.checkOut,
+        nights,
+      },
+      pricing: {
+        pricePerNight,
+        totalPrice: pricePerNight * nights,
+        currency: category.currency,
+      },
+      available: true,
+    };
+  }
+
   /**
    * Create a new booking
    */
@@ -52,11 +147,15 @@ class BookingService {
     userId: string,
     data: CreateBookingDTO,
   ): Promise<Booking> {
-    const startTime = new Date(data.startTime);
-    const endTime = new Date(data.endTime);
+    const startTime = new Date(`${data.checkIn}T00:00:00Z`);
+    const endTime = new Date(`${data.checkOut}T00:00:00Z`);
 
     // Validate dates
-    if (startTime >= endTime) {
+    if (
+      Number.isNaN(startTime.getTime()) ||
+      Number.isNaN(endTime.getTime()) ||
+      startTime >= endTime
+    ) {
       throw new InvalidBookingError("Start time must be before end time");
     }
 
@@ -65,14 +164,15 @@ class BookingService {
     if (!business) {
       throw new NotFoundError("Business does not exist");
     }
-    console.log("Business exists from service:", business);
     // Fetch resource details
     const resource = await resourceClient.validateResourceCategory(
       data.categoryId,
-      data.categoryName,
     );
-
-    console.log("Resource category validation result:", resource);
+    if (resource.businessId !== business.businessId) {
+      throw new InvalidBookingError(
+        "The selected category does not belong to this business",
+      );
+    }
     const allResources = await resourceClient.getActiveResources(
       data.categoryId,
     );
@@ -81,48 +181,31 @@ class BookingService {
     }
     console.log("Active resources fetched:", allResources);
 
-    const allResourceIds = allResources.map((r) => r.id);
-    const conflictBookings = await bookingRepository.findConflictingBookings(
-      allResourceIds,
-      data.businessId,
-      startTime,
-      endTime,
-    );
-
-    console.log("Conflicting bookings found:", conflictBookings);
-
-    const availableResources = allResources.filter(
-      (resource) => !conflictBookings.includes(resource.id),
-    );
-
-    console.log("Available resources after filtering:", availableResources);
-    if (availableResources.length === 0) {
-      throw new BookingConflictError(
-        "No available resources for the selected time slot. Please choose another time.",
-      );
-    }
-
     const bookingDate = new Date();
-    const bookingResource = availableResources[0];
-    console.log("Selected resource for booking:", bookingResource);
 
     // Create booking with snapshot data
-    const booking = await bookingRepository.create({
-      userId: userId,
-      vendorId: business.vendorId,
-      businessId: business.businessId,
-      resourceId: bookingResource.id,
-      bookingDate: bookingDate,
-      startTime: startTime,
-      endTime: endTime,
-      businessName: data.businessName,
-      resourceName: bookingResource.name,
-      resourceType: bookingResource.type,
-      priceAtBooking: 0,
-      status: BookingStatus.CONFIRMED,
-    });
-
-    return booking;
+    return bookingRepository.createForAvailableResource(
+      allResources.map((item) => item.id),
+      data.categoryId,
+      startTime,
+      endTime,
+      {
+        userId: userId,
+        vendorId: business.vendorId,
+        businessId: business.businessId,
+        bookingDate: bookingDate,
+        startTime: startTime,
+        endTime: endTime,
+        businessName: business.businessName,
+        resourceName: resource.name,
+        resourceType: allResources[0].type,
+        categoryId: data.categoryId,
+        priceAtBooking: resource.price,
+        currency: resource.currency,
+        status: BookingStatus.CONFIRMED,
+        notes: data.notes,
+      },
+    );
   }
 
   /**

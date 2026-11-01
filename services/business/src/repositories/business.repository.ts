@@ -180,25 +180,31 @@ class BusinessRepository {
       checkOut,
     );
     //get businesses (include images so we can return cover image)
-    const where: Prisma.BusinessWhereInput = {
-      AND: [
-        { status: "ACTIVE" },
-        { isVerified: true },
-        { type: category },
-        {
-          OR: [
-            { address: { path: ["city"], equals: location } },
-            {
-              address: {
-                path: ["state"],
-                equals: location,
-              },
+    const filters: Prisma.BusinessWhereInput[] = [
+      { status: "ACTIVE" },
+      { isVerified: true },
+    ];
+
+    if (category) {
+      filters.push({ type: category });
+    }
+
+    if (location) {
+      filters.push({
+        OR: [
+          { address: { path: ["city"], equals: location } },
+          {
+            address: {
+              path: ["state"],
+              equals: location,
             },
-            { address: { path: ["country"], equals: location } },
-          ],
-        },
-      ],
-    };
+          },
+          { address: { path: ["country"], equals: location } },
+        ],
+      });
+    }
+
+    const where: Prisma.BusinessWhereInput = { AND: filters };
 
     const [businesses, total] = await Promise.all([
       this.prisma.business.findMany({
@@ -351,6 +357,7 @@ class BusinessRepository {
       where: { id },
       select: {
         id: true,
+        ownerId: true,
         name: true,
         type: true,
         description: true,

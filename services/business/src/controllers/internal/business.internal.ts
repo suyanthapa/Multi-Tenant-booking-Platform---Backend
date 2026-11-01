@@ -36,7 +36,7 @@ class BusinessInternalController {
 
   validateBusiness = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
-    const business = await businessRepository.validateBusiness(id);
+    const business = await businessRepository.findByIdPublic(id);
 
     if (!business) {
       return res.status(404).json({
@@ -51,6 +51,8 @@ class BusinessInternalController {
         vendorId: business.ownerId,
         businessName: business.name,
         status: business.status,
+        address: business.address,
+        images: business.businessImages,
       },
     });
   });

@@ -3,10 +3,13 @@ import { BookingStatus } from "@prisma/client";
 import { asyncHandler } from "../utils/asyncHandler";
 import {
   CreateBookingInput,
+  BookingPreviewInput,
   UpdateBookingInput,
   CancelBookingInput,
 } from "../utils/validators";
 import bookingService from "../services/booking.service";
+import { successResponse } from "../utils/response";
+import { toBookingResponse } from "../utils/bookingResponse";
 
 class BookingController {
   /**
@@ -19,10 +22,23 @@ class BookingController {
     const input: CreateBookingInput = req.body;
     const booking = await bookingService.createBooking(userId, input);
 
-    res.status(201).json({
-      success: true,
-      data: booking,
-    });
+    return successResponse(
+      res,
+      { booking: toBookingResponse(booking) },
+      "Booking created successfully",
+      201,
+    );
+  });
+
+  previewBooking = asyncHandler(async (req: Request, res: Response) => {
+    const input: BookingPreviewInput = req.body;
+    const summary = await bookingService.previewBooking(input);
+
+    return successResponse(
+      res,
+      { summary },
+      "Booking summary generated successfully",
+    );
   });
 
   /**
@@ -48,7 +64,7 @@ class BookingController {
 
     res.status(200).json({
       success: true,
-      data: booking,
+      data: { booking: toBookingResponse(booking) },
     });
   });
 

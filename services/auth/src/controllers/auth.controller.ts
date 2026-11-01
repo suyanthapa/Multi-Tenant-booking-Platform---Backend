@@ -211,6 +211,8 @@ class AuthController {
    */
   getProfile = asyncHandler(async (req: Request, res: Response) => {
     const userId = req.user!.id;
+    console.log("Request USER from request:", req.user); // Debugging line
+    console.log("User ID from request:", userId); // Debugging line
     const result = await authService.getProfile(userId);
 
     return successResponse(res, result);

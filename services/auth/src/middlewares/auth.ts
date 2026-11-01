@@ -13,6 +13,8 @@ export const authenticate = (
   next: NextFunction,
 ) => {
   try {
+    console.log("Request Headers:", req.headers); // Debugging line
+    console.log("Request Cookies:", req.cookies); // Debugging line
     //  Check Cookies (Web/Browser)
     let token = req.cookies?.accessToken;
 

@@ -6,6 +6,11 @@ import { successResponse } from "../../utils/response";
 import resourceService from "../../services/resource.service";
 
 class ResourceInternalController {
+  getCategoryById = asyncHandler(async (req: Request, res: Response) => {
+    const category = await resourceService.getCategoryById(req.params.categoryId);
+    res.status(200).json({ success: true, category });
+  });
+
   checkExists = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
     const { name } = req.body;

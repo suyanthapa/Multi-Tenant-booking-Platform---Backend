@@ -1,21 +1,44 @@
 import axios, { AxiosInstance } from "axios";
-import { InternalServerError } from "../utils/errors";
+import {
+  AuthenticationError,
+  InternalServerError,
+  NotFoundError,
+} from "../utils/errors";
 
 interface BusinessInfo {
   businessId: string;
   vendorId: string;
   businessName: string;
   status: string;
+  address?: {
+    city?: string;
+    state?: string;
+    country?: string;
+  };
+  images?: Array<{
+    url: string;
+    isCover: boolean;
+    order: number;
+  }>;
 }
 
 class BusinessClient {
   private client: AxiosInstance;
 
   constructor() {
+    const businessServiceUrl = process.env.BUSINESS_SERVICE_URL;
+    const internalServiceSecret = process.env.INTERNAL_SERVICE_SECRET;
+
+    if (!businessServiceUrl || !internalServiceSecret) {
+      throw new Error(
+        "Business client is missing BUSINESS_SERVICE_URL or INTERNAL_SERVICE_SECRET",
+      );
+    }
+
     this.client = axios.create({
-      baseURL: `${process.env.BUSINESS_SERVICE_URL}/api/internal/businesses`, // Internal route for business service
+      baseURL: `${businessServiceUrl}/api/internal/businesses`,
       timeout: 60000, // 60 seconds
-      headers: { "x-internal-key": process.env.INTERNAL_SERVICE_SECRET }, // Secret header for service-to-service auth
+      headers: { "x-internal-key": internalServiceSecret },
     });
   }
 
@@ -28,11 +51,32 @@ class BusinessClient {
       );
       const response = await this.client.get(`/${businessId}/validate`);
       return response.data.businessInfo;
-    } catch (error: any) {
-      //  logging can be added here
-      console.log("Booking Service Rejected with:", error.response?.data);
-      // If it's a timeout or 500, log it and throw an error so the user knows it's a system issue
-      console.error(`[BookingClient Error]: ${error.message}`);
+    } catch (error: unknown) {
+      if (axios.isAxiosError(error)) {
+        const status = error.response?.status;
+        const downstreamMessage =
+          error.response?.data?.message || error.response?.data?.error?.message;
+
+        console.error("[BusinessClient Error]", {
+          method: "GET",
+          url: error.config?.url,
+          status,
+          message: downstreamMessage || error.message,
+        });
+
+        if (status === 401 || status === 403) {
+          throw new AuthenticationError(
+            "Booking service is not authorized to contact Business service.",
+          );
+        }
+
+        if (status === 404) {
+          throw new NotFoundError("Business does not exist");
+        }
+      } else {
+        console.error("[BusinessClient Error]", error);
+      }
+
       throw new InternalServerError(
         "Unable to verify business identity at this time.",
       );

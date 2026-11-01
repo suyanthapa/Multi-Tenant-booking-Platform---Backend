@@ -231,12 +231,23 @@ class BusinessService {
     limit: number;
     totalPages: number;
   }> {
-    console.log(
-      "Service received request for available slots with location:",
-      location,
-      "and category:",
-      category,
+    const start = new Date(checkIn);
+    const end = new Date(checkOut);
+
+    // Validate dates
+    if (
+      Number.isNaN(start.getTime()) ||
+      Number.isNaN(end.getTime()) ||
+      start.getTime() >= end.getTime()
+    ) {
+      throw new InvalidInputError("Invalid check-in or check-out date");
+    }
+
+    // Calculate number of nights
+    const nights = Math.ceil(
+      (end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24),
     );
+
     const result = await businessRepository.getAvailableSlots(
       checkIn,
       checkOut,
@@ -250,16 +261,19 @@ class BusinessService {
       result.businesses.map((business) => business.id),
     );
 
-    console.log("Available slots returned by repository:", result.businesses);
-
     return {
       ...result,
-      businesses: result.businesses.map((business) => ({
-        ...business,
-        price: lowestPrices[business.id] ?? null,
-      })),
+      businesses: result.businesses.map((business) => {
+        const dailyPrice = lowestPrices[business.id];
+
+        return {
+          ...business,
+          price: dailyPrice != null ? Number(dailyPrice) * nights : null,
+        };
+      }),
     };
   }
+
   //GET THE LIST OF SALON BUSINESS
   async listSalons(
     location: string,

@@ -1,0 +1,25 @@
+meta {
+  name: review
+  type: http
+  seq: 3
+}
+
+post {
+  url: http://localhost:8000/api/bookings/preview
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "businessId": "0b2a7d48-6415-4e14-b1e7-2f1e0814767a",
+    "categoryId": "9a97bce9-b52c-428b-9cce-472912781ea1",
+    "checkIn": "2026-11-05",
+    "checkOut": "2026-11-08
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

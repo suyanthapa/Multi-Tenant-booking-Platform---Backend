@@ -206,9 +206,14 @@ class ResourceRepository {
   );
 
   findCategoryById = dbHandler(
-    async (id: string): Promise<ResourceCategory | null> => {
+    async (id: string) => {
       return await this.prisma.resourceCategory.findUnique({
         where: { id },
+        include: {
+          images: {
+            orderBy: { order: "asc" },
+          },
+        },
       });
     },
   );

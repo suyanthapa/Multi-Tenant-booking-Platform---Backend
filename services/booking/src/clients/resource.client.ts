@@ -3,12 +3,16 @@ import { InternalServerError } from "../utils/errors";
 
 interface ResourceInfo {
   exists: boolean;
-  status?: string;
-  name?: string;
-  type?: string;
-  price?: number;
-  currency?: string;
-  businessId?: string;
+  id: string;
+  name: string;
+  price: number;
+  currency: string;
+  businessId: string;
+  images?: Array<{
+    url: string;
+    isCover: boolean;
+    order: number;
+  }>;
 }
 
 interface ActiveResourceInfo {
@@ -55,18 +59,10 @@ class ResourceClient {
 
   async validateResourceCategory(
     categoryId: string,
-    categoryName: string,
   ): Promise<ResourceInfo> {
     try {
-      const response = await this.client.post(
-        `/categories/${categoryId}/exists`,
-        {
-          name: categoryName,
-        },
-      );
-
-      console.log("Resource info extracted:", response.data.resourceInfo);
-      return response.data.resourceInfo;
+      const response = await this.client.get(`/categories/${categoryId}`);
+      return response.data.category;
     } catch (error: any) {
       //  logging can be added here
       console.log("Booking Service Rejected with:", error.response?.data);

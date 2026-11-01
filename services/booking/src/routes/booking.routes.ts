@@ -4,6 +4,7 @@ import { authenticate, authorize } from "../middlewares/auth";
 import { validate } from "../middlewares/validator";
 import {
   createBookingSchema,
+  bookingPreviewSchema,
   updateBookingSchema,
   cancelBookingSchema,
   getBookingByIdSchema,
@@ -11,6 +12,14 @@ import {
 } from "../utils/validators";
 
 const router = Router();
+
+router.post(
+  "/preview",
+  authenticate,
+  authorize("CUSTOMER"),
+  validate(bookingPreviewSchema),
+  bookingController.previewBooking,
+);
 
 /**
  * @route   POST /api/bookings
@@ -20,7 +29,7 @@ const router = Router();
 router.post(
   "/",
   authenticate,
-  // authorize("USER"),
+  authorize("CUSTOMER"),
   validate(createBookingSchema),
   bookingController.createBooking,
 );
