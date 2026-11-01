@@ -17,11 +17,19 @@ export interface BookingResponse {
   totalAmount: number;
   currency: string;
   notes: string | null;
+  businessImage: string | null;
+  categoryImage: string | null;
   status: Booking["status"];
   createdAt: string;
 }
 
-export const toBookingResponse = (booking: Booking): BookingResponse => {
+export const toBookingResponse = (
+  booking: Booking,
+  images: {
+    businessImage?: string | null;
+    categoryImage?: string | null;
+  } = {},
+): BookingResponse => {
   const nights = Math.ceil(
     (booking.endTime.getTime() - booking.startTime.getTime()) /
       (1000 * 60 * 60 * 24),
@@ -45,6 +53,8 @@ export const toBookingResponse = (booking: Booking): BookingResponse => {
     totalAmount: pricePerNight * nights,
     currency: booking.currency,
     notes: booking.notes,
+    businessImage: images.businessImage ?? null,
+    categoryImage: images.categoryImage ?? null,
     status: booking.status,
     createdAt: booking.createdAt.toISOString(),
   };

@@ -147,7 +147,11 @@ class BookingService {
   async createBooking(
     userId: string,
     data: CreateBookingDTO,
-  ): Promise<Booking> {
+  ): Promise<{
+    booking: Booking;
+    businessImage: string | null;
+    categoryImage: string | null;
+  }> {
     const startTime = new Date(`${data.checkIn}T00:00:00Z`);
     const endTime = new Date(`${data.checkOut}T00:00:00Z`);
 
@@ -188,7 +192,7 @@ class BookingService {
       .toUpperCase()}`;
 
     // Create booking with snapshot data
-    return bookingRepository.createForAvailableResource(
+    const booking = await bookingRepository.createForAvailableResource(
       allResources.map((item) => item.id),
       data.categoryId,
       startTime,
@@ -211,6 +215,18 @@ class BookingService {
         notes: data.notes,
       },
     );
+
+    return {
+      booking,
+      businessImage:
+        business.images?.find((image) => image.isCover)?.url ??
+        business.images?.[0]?.url ??
+        null,
+      categoryImage:
+        resource.images?.find((image) => image.isCover)?.url ??
+        resource.images?.[0]?.url ??
+        null,
+    };
   }
 
   /**

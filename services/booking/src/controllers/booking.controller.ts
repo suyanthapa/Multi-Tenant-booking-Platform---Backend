@@ -20,11 +20,16 @@ class BookingController {
     const userId = req.user?.id as string;
 
     const input: CreateBookingInput = req.body;
-    const booking = await bookingService.createBooking(userId, input);
+    const result = await bookingService.createBooking(userId, input);
 
     return successResponse(
       res,
-      { booking: toBookingResponse(booking) },
+      {
+        booking: toBookingResponse(result.booking, {
+          businessImage: result.businessImage,
+          categoryImage: result.categoryImage,
+        }),
+      },
       "Booking created successfully",
       201,
     );
