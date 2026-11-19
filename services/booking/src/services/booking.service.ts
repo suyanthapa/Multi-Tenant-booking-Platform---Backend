@@ -1,4 +1,9 @@
-import { Booking, BookingStatus } from "@prisma/client";
+import {
+  Booking,
+  BookingStatus,
+  BusinessType,
+  Prisma,
+} from "@prisma/client";
 import { randomBytes } from "crypto";
 import {
   NotFoundError,
@@ -42,6 +47,15 @@ export interface BookingQueryParams {
   resourceId?: string;
   startDate?: string;
   endDate?: string;
+}
+
+export interface MyBookingQueryParams {
+  page: number;
+  limit: number;
+  status?: BookingStatus;
+  businessType?: BusinessType;
+  from?: string;
+  to?: string;
 }
 
 export interface CancellationResult {
@@ -206,6 +220,7 @@ class BookingService {
         startTime: startTime,
         endTime: endTime,
         businessName: business.businessName,
+        businessType: business.type,
         resourceName: resource.name,
         resourceType: allResources[0].type,
         categoryId: data.categoryId,
@@ -462,6 +477,58 @@ class BookingService {
       page,
       limit,
       totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  async getMyBookings(
+    userId: string,
+    params: MyBookingQueryParams,
+  ): Promise<{
+    bookings: Booking[];
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  }> {
+    const skip = (params.page - 1) * params.limit;
+    const where: Prisma.BookingWhereInput = { userId };
+
+    if (params.status) {
+      where.status = params.status;
+    }
+
+    if (params.businessType) {
+      where.businessType = params.businessType;
+    }
+
+    if (params.from || params.to) {
+      where.startTime = {};
+
+      if (params.from) {
+        where.startTime.gte = new Date(params.from);
+      }
+
+      if (params.to) {
+        where.startTime.lte = new Date(params.to);
+      }
+    }
+
+    const [bookings, total] = await Promise.all([
+      bookingRepository.findMany({
+        skip,
+        take: params.limit,
+        where,
+        orderBy: { startTime: "desc" },
+      }),
+      bookingRepository.count(where),
+    ]);
+
+    return {
+      bookings,
+      total,
+      page: params.page,
+      limit: params.limit,
+      totalPages: Math.ceil(total / params.limit),
     };
   }
 

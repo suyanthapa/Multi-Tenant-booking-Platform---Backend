@@ -20,10 +20,11 @@ model Booking {
     resourceId String @map("resource_id")
 
     // Snapshot data
-    businessName   String  @map("business_name")
-    resourceName   String  @map("resource_name")
-    resourceType   String  @map("resource_type")
-    priceAtBooking Decimal @map("price_at_booking") @db.Decimal(10, 2)
+    businessName   String       @map("business_name")
+    businessType   BusinessType @map("business_type")
+    resourceName   String       @map("resource_name")
+    resourceType   String       @map("resource_type")
+    priceAtBooking Decimal      @map("price_at_booking") @db.Decimal(10, 2)
 
     currency String @default("USD")
 
@@ -62,4 +63,10 @@ enum BookingStatus {
     COMPLETED
     CANCELLED
     NO_SHOW
+}
+
+enum BusinessType {
+    HOTEL
+    CLINIC
+    SALON
 }

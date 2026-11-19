@@ -50,8 +50,11 @@ class BusinessInternalController {
         businessId: business.id,
         vendorId: business.ownerId,
         businessName: business.name,
+        type: business.type,
         status: business.status,
         address: business.address,
+        phone: business.phone,
+        email: business.email,
         images: business.businessImages,
       },
     });

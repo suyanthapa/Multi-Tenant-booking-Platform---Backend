@@ -5,16 +5,22 @@ import {
   NotFoundError,
 } from "../utils/errors";
 
+interface BusinessAddress {
+  city?: string;
+  state?: string;
+  country?: string;
+  [key: string]: unknown;
+}
+
 interface BusinessInfo {
   businessId: string;
   vendorId: string;
   businessName: string;
+  type: "HOTEL" | "CLINIC" | "SALON";
   status: string;
-  address?: {
-    city?: string;
-    state?: string;
-    country?: string;
-  };
+  address?: BusinessAddress | null;
+  phone?: string | null;
+  email?: string | null;
   images?: Array<{
     url: string;
     isCover: boolean;

@@ -8,8 +8,13 @@ import {
   CancelBookingInput,
 } from "../utils/validators";
 import bookingService from "../services/booking.service";
+import businessClient from "../clients/business.client";
+import resourceClient from "../clients/resource.client";
 import { successResponse } from "../utils/response";
-import { toBookingResponse } from "../utils/bookingResponse";
+import {
+  toBookingResponse,
+  toMyBookingResponse,
+} from "../utils/bookingResponse";
 
 class BookingController {
   /**
@@ -56,6 +61,98 @@ class BookingController {
     res.status(200).json({
       success: true,
       data: result,
+    });
+  });
+
+  getMyBookings = asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.user!.id;
+    const result = await bookingService.getMyBookings(userId, {
+      page: Number(req.query.page ?? 1),
+      limit: Number(req.query.limit ?? 10),
+      status: req.query.status as BookingStatus | undefined,
+      businessType: req.query.businessType as
+        | "HOTEL"
+        | "CLINIC"
+        | "SALON"
+        | undefined,
+      from: req.query.from as string | undefined,
+      to: req.query.to as string | undefined,
+    });
+
+    const businessImageById = new Map<string, string | null>();
+    const businessDetailsById = new Map<
+      string,
+      { address: unknown; phone: string | null; email: string | null }
+    >();
+    await Promise.all(
+      [...new Set(result.bookings.map((booking) => booking.businessId))].map(
+        async (businessId) => {
+          try {
+            const business = await businessClient.validateBusiness(businessId);
+            const image =
+              business.images?.find((item) => item.isCover)?.url ??
+              business.images?.[0]?.url ??
+              null;
+            businessImageById.set(businessId, image);
+            businessDetailsById.set(businessId, {
+              address: business.address ?? null,
+              phone: business.phone ?? null,
+              email: business.email ?? null,
+            });
+          } catch (error) {
+            console.error(
+              `[getMyBookings] Unable to load business image for ${businessId}`,
+              error,
+            );
+            businessImageById.set(businessId, null);
+            businessDetailsById.set(businessId, {
+              address: null,
+              phone: null,
+              email: null,
+            });
+          }
+        },
+      ),
+    );
+
+    const resourceImageById = new Map<string, string | null>();
+    await Promise.all(
+      [...new Set(result.bookings.map((booking) => booking.categoryId))].map(
+        async (categoryId) => {
+          try {
+            const category =
+              await resourceClient.validateResourceCategory(categoryId);
+            const image =
+              category.images?.find((item) => item.isCover)?.url ??
+              category.images?.[0]?.url ??
+              null;
+            resourceImageById.set(categoryId, image);
+          } catch (error) {
+            console.error(
+              `[getMyBookings] Unable to load resource image for ${categoryId}`,
+              error,
+            );
+            resourceImageById.set(categoryId, null);
+          }
+        },
+      ),
+    );
+
+    successResponse(res, {
+      bookings: result.bookings.map((booking) =>
+        toMyBookingResponse(
+          booking,
+          businessImageById.get(booking.businessId) ?? null,
+          resourceImageById.get(booking.categoryId) ?? null,
+          businessDetailsById.get(booking.businessId),
+        ),
+      ),
+      pagination: {
+        page: result.page,
+        limit: result.limit,
+        total: result.total,
+        totalPages: result.totalPages,
+      },
     });
   });
 

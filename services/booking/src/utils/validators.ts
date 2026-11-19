@@ -152,6 +152,26 @@ export const getBookingsSchema = z.object({
   }),
 });
 
+export const getMyBookingsSchema = z.object({
+  query: z.object({
+    page: z.coerce.number().int().min(1).optional().default(1),
+    limit: z.coerce.number().int().min(1).max(100).optional().default(10),
+    status: z
+      .enum([
+        "PENDING",
+        "CONFIRMED",
+        "IN_PROGRESS",
+        "COMPLETED",
+        "CANCELLED",
+        "NO_SHOW",
+      ])
+      .optional(),
+    businessType: z.enum(["HOTEL", "CLINIC", "SALON"]).optional(),
+    from: z.string().datetime("Invalid from date").optional(),
+    to: z.string().datetime("Invalid to date").optional(),
+  }),
+});
+
 /**
  * Resource Validation Schemas
  */

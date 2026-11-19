@@ -9,6 +9,7 @@ import {
   cancelBookingSchema,
   getBookingByIdSchema,
   getBookingsSchema,
+  getMyBookingsSchema,
 } from "../utils/validators";
 
 const router = Router();
@@ -32,6 +33,19 @@ router.post(
   authorize("CUSTOMER"),
   validate(createBookingSchema),
   bookingController.createBooking,
+);
+
+/**
+ * @route   GET /api/bookings/me
+ * @desc    Get the authenticated customer's bookings
+ * @access  Private (Customer)
+ */
+router.get(
+  "/me",
+  authenticate,
+  authorize("CUSTOMER"),
+  validate(getMyBookingsSchema),
+  bookingController.getMyBookings,
 );
 
 /**
@@ -81,13 +95,6 @@ router.post(
   validate(cancelBookingSchema),
   bookingController.cancelBooking,
 );
-
-/**
- * @route   GET /api/bookings/user/:userId
- * @desc    Get user bookings
- * @access  Private (Authenticated users)
- */
-router.get("/user/:userId", authenticate, bookingController.getUserBookings);
 
 /**
  * @route   GET /api/bookings/vendor/:vendorId
