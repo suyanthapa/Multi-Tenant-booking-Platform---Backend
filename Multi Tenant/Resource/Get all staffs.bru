@@ -1,0 +1,23 @@
+meta {
+  name: Get all staffs
+  type: http
+  seq: 10
+}
+
+get {
+  url: http://localhost:8000/api/resources/staffs
+  body: none
+  auth: inherit
+}
+
+body:json {
+  {
+    "name": "Deluxe Room"
+   
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
