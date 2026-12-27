@@ -3,6 +3,8 @@ import { BookingStatus } from "@prisma/client";
 import { asyncHandler } from "../utils/asyncHandler";
 import {
   CreateBookingInput,
+  CreateSalonAppointmentInput,
+  SalonAvailabilityInput,
   BookingPreviewInput,
   UpdateBookingInput,
   CancelBookingInput,
@@ -37,6 +39,40 @@ class BookingController {
       },
       "Booking created successfully",
       201,
+    );
+  });
+
+  createSalonAppointment = asyncHandler(
+    async (req: Request, res: Response) => {
+      const userId = req.user!.id;
+      const input: CreateSalonAppointmentInput = req.body;
+      const result = await bookingService.createSalonAppointment(
+        userId,
+        input,
+      );
+
+      return successResponse(
+        res,
+        {
+          booking: toBookingResponse(result.booking, {
+            businessImage: result.businessImage,
+            categoryImage: result.categoryImage,
+          }),
+        },
+        "Booking created successfully",
+        201,
+      );
+    },
+  );
+
+  getSalonAvailability = asyncHandler(async (req: Request, res: Response) => {
+    const input: SalonAvailabilityInput = req.body;
+    const availability = await bookingService.getSalonAvailability(input);
+
+    return successResponse(
+      res,
+      availability,
+      "Appointment availability fetched successfully",
     );
   });
 

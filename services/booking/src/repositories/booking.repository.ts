@@ -300,6 +300,38 @@ export class BookingRepository {
     return [...new Set(bookings.map((b) => b.resourceId))];
   }
 
+  async findOverlappingBookingsForResources(
+    resourceIds: string[],
+    businessId: string,
+    startTime: Date,
+    endTime: Date,
+  ) {
+    if (resourceIds.length === 0) {
+      return [];
+    }
+
+    return this.prisma.booking.findMany({
+      where: {
+        businessId,
+        resourceId: { in: resourceIds },
+        status: {
+          in: [
+            BookingStatus.PENDING,
+            BookingStatus.CONFIRMED,
+            BookingStatus.IN_PROGRESS,
+          ],
+        },
+        startTime: { lt: endTime },
+        endTime: { gt: startTime },
+      },
+      select: {
+        resourceId: true,
+        startTime: true,
+        endTime: true,
+      },
+    });
+  }
+
   async findForDashboard(
     businessId: string,
     startDate: Date,

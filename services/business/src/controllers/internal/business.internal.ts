@@ -50,9 +50,19 @@ class BusinessInternalController {
         businessId: business.id,
         vendorId: business.ownerId,
         businessName: business.name,
+        description: business.description,
         type: business.type,
         status: business.status,
         address: business.address,
+        businessSettings: {
+          openingHours: business.businessSettings?.openingHours ?? null,
+          slotIntervalMinutes:
+            business.businessSettings?.slotIntervalMinutes ?? null,
+          checkInTime: business.businessSettings?.checkInTime ?? null,
+          checkOutTime: business.businessSettings?.checkOutTime ?? null,
+          cancellationPolicy:
+            business.businessSettings?.cancellationPolicy ?? null,
+        },
         phone: business.phone,
         email: business.email,
         images: business.businessImages,

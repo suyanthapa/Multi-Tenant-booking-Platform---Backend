@@ -373,6 +373,7 @@ class BusinessRepository {
             checkInTime: true,
             checkOutTime: true,
             openingHours: true,
+            slotIntervalMinutes: true,
             cancellationPolicy: true,
             cancellationWindowHours: true,
           },

@@ -52,7 +52,8 @@ model BusinessSettings {
     checkOutTime String? @map("check_out_time")
 
     // Salon / Clinic only
-    openingHours Json? @map("opening_hours")
+    openingHours        Json? @map("opening_hours")
+    slotIntervalMinutes Int?  @map("slot_interval_minutes") // salon / clinic only
 
     cancellationPolicy      String? @map("cancellation_policy")
     cancellationWindowHours Int?    @map("cancellation_window_hours")

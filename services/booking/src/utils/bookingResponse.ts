@@ -1,6 +1,6 @@
 import { Booking } from "@prisma/client";
 
-export interface BookingResponse {
+interface BookingResponseBase {
   id: string;
   bookingReference: string;
   userId: string;
@@ -10,10 +10,6 @@ export interface BookingResponse {
   resourceId: string;
   resourceName: string;
   resourceType: string;
-  checkIn: string;
-  checkOut: string;
-  nights: number;
-  pricePerNight: number;
   totalAmount: number;
   currency: string;
   notes: string | null;
@@ -23,6 +19,24 @@ export interface BookingResponse {
   createdAt: string;
 }
 
+type BookingResponse = BookingResponseBase &
+  (
+    | {
+        checkIn: string;
+        checkOut: string;
+        nights: number;
+        pricePerNight: number;
+      }
+    | {
+        checkIn?: never;
+        checkOut?: never;
+        nights?: never;
+        pricePerNight?: never;
+        startTime: string;
+        endTime: string;
+      }
+  );
+
 export const toBookingResponse = (
   booking: Booking,
   images: {
@@ -30,13 +44,8 @@ export const toBookingResponse = (
     categoryImage?: string | null;
   } = {},
 ): BookingResponse => {
-  const nights = Math.ceil(
-    (booking.endTime.getTime() - booking.startTime.getTime()) /
-      (1000 * 60 * 60 * 24),
-  );
-  const pricePerNight = Number(booking.priceAtBooking);
-
-  return {
+  const price = Number(booking.priceAtBooking);
+  const response: BookingResponseBase = {
     id: booking.id,
     bookingReference: booking.bookingReference,
     userId: booking.userId,
@@ -46,17 +55,35 @@ export const toBookingResponse = (
     resourceId: booking.resourceId,
     resourceName: booking.resourceName,
     resourceType: booking.resourceType,
-    checkIn: booking.startTime.toISOString().slice(0, 10),
-    checkOut: booking.endTime.toISOString().slice(0, 10),
-    nights,
-    pricePerNight,
-    totalAmount: pricePerNight * nights,
+    totalAmount: price,
     currency: booking.currency,
     notes: booking.notes,
     businessImage: images.businessImage ?? null,
     categoryImage: images.categoryImage ?? null,
     status: booking.status,
     createdAt: booking.createdAt.toISOString(),
+  };
+
+  if (booking.businessType !== "HOTEL") {
+    return {
+      ...response,
+      startTime: booking.startTime.toISOString(),
+      endTime: booking.endTime.toISOString(),
+    };
+  }
+
+  const nights = Math.ceil(
+    (booking.endTime.getTime() - booking.startTime.getTime()) /
+      (1000 * 60 * 60 * 24),
+  );
+
+  return {
+    ...response,
+    checkIn: booking.startTime.toISOString().slice(0, 10),
+    checkOut: booking.endTime.toISOString().slice(0, 10),
+    nights,
+    pricePerNight: price,
+    totalAmount: price * nights,
   };
 };
 

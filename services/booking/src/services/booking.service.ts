@@ -12,23 +12,20 @@ import {
 } from "../utils/errors";
 import resourceClient from "../clients/resource.client";
 import businessClient from "../clients/business.client";
+import authClient from "../clients/auth.client";
 import bookingRepository from "../repositories/booking.repository";
 import { calculateRefund } from "../config/cancellationPolicy";
+import logger from "../utils/logger";
+import type {
+  BookingPreviewInput,
+  CreateBookingInput,
+  CreateSalonAppointmentInput,
+  SalonAvailabilityInput,
+} from "../utils/validators";
 
-export interface CreateBookingDTO {
-  businessId: string;
-  categoryId: string;
-  checkIn: string;
-  checkOut: string;
-  notes?: string;
-}
+export type CreateBookingDTO = CreateBookingInput;
 
-export interface BookingPreviewDTO {
-  businessId: string;
-  categoryId: string;
-  checkIn: string;
-  checkOut: string;
-}
+export type BookingPreviewDTO = BookingPreviewInput;
 
 export interface UpdateBookingDTO {
   bookingDate?: string;
@@ -65,22 +62,154 @@ export interface CancellationResult {
   message: string;
 }
 
-class BookingService {
-  async previewBooking(data: BookingPreviewDTO) {
-    const startTime = new Date(`${data.checkIn}T00:00:00Z`);
-    const endTime = new Date(`${data.checkOut}T00:00:00Z`);
+function utcDateWithParts(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+): number {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  date.setUTCHours(hour, minute, 0, 0);
+  return date.getTime();
+}
 
-    if (
-      Number.isNaN(startTime.getTime()) ||
-      Number.isNaN(endTime.getTime()) ||
-      startTime >= endTime
-    ) {
-      throw new InvalidBookingError("Check-out date must be after check-in date");
+function localAppointmentTimeToUtc(
+  appointmentDate: string,
+  appointmentTime: string,
+  timeZone: string,
+): Date {
+  const [year, month, day] = appointmentDate.split("-").map(Number);
+  const [hour, minute] = appointmentTime.split(":").map(Number);
+  const wallClockTime = utcDateWithParts(year, month, day, hour, minute);
+  let formatter: Intl.DateTimeFormat;
+
+  try {
+    formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      calendar: "gregory",
+      numberingSystem: "latn",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+  } catch (error) {
+    if (error instanceof RangeError) {
+      throw new InvalidBookingError(
+        "The business has an invalid time zone configured",
+      );
     }
+    throw error;
+  }
 
+  const localPartsAt = (instant: number) => {
+    const parts = formatter.formatToParts(new Date(instant));
+    const values = Object.fromEntries(
+      parts.map(({ type, value }) => [type, value]),
+    );
+    return {
+      year: Number(values.year),
+      month: Number(values.month),
+      day: Number(values.day),
+      hour: Number(values.hour),
+      minute: Number(values.minute),
+    };
+  };
+
+  let instant = wallClockTime;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const local = localPartsAt(instant);
+    const localAsUtc = utcDateWithParts(
+      local.year,
+      local.month,
+      local.day,
+      local.hour,
+      local.minute,
+    );
+    const corrected = wallClockTime - (localAsUtc - instant);
+    if (corrected === instant) break;
+    instant = corrected;
+  }
+
+  const resolved = localPartsAt(instant);
+  if (
+    resolved.year !== year ||
+    resolved.month !== month ||
+    resolved.day !== day ||
+    resolved.hour !== hour ||
+    resolved.minute !== minute
+  ) {
+    throw new InvalidBookingError(
+      "The selected appointment time does not exist in the business time zone",
+    );
+  }
+
+  return new Date(instant);
+}
+
+function getAppointmentSlotIntervalMinutes(
+  business: Awaited<ReturnType<typeof businessClient.validateBusiness>>,
+): number {
+  const intervalMinutes = business.businessSettings?.slotIntervalMinutes;
+  if (!intervalMinutes || intervalMinutes <= 0) {
+    throw new InvalidBookingError(
+      "The business does not have a valid appointment slot interval configured",
+    );
+  }
+  return intervalMinutes;
+}
+
+const WEEKDAYS = [
+  "sunday",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+] as const;
+
+function minutesSinceMidnight(time: string): number {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);
+  if (!match) {
+    throw new InvalidBookingError(
+      "The business has invalid opening hours configured",
+    );
+  }
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+function formatLocalTime(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  return `${String(hours).padStart(2, "0")}:${String(remainingMinutes).padStart(2, "0")}`;
+}
+
+function formatBusinessAddress(
+  address: Awaited<ReturnType<typeof businessClient.validateBusiness>>["address"],
+): string | null {
+  if (!address) return null;
+
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(address)) {
+    if (key !== "timezone" && typeof value === "string" && value.trim()) {
+      parts.push(value.trim());
+    }
+  }
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
+class BookingService {
+  async getSalonAvailability(data: SalonAvailabilityInput) {
     const business = await businessClient.validateBusiness(data.businessId);
-    if (!business) {
-      throw new NotFoundError("Business does not exist");
+    if (business.type !== "SALON") {
+      throw new InvalidBookingError(
+        "Availability lookup is only supported for salon businesses",
+      );
     }
 
     const category = await resourceClient.validateResourceCategory(
@@ -92,18 +221,187 @@ class BookingService {
       );
     }
 
-    const resources = await resourceClient.getActiveResources(data.categoryId);
-    if (!resources || resources.length === 0) {
-      throw new NotFoundError("No active resources found for this category");
+    const slotIntervalMinutes = getAppointmentSlotIntervalMinutes(business);
+    const timeZone = business.address?.timezone ?? "UTC";
+    const weekday =
+      WEEKDAYS[
+        new Date(`${data.appointmentDate}T00:00:00Z`).getUTCDay()
+      ];
+    const openingHours = business.businessSettings?.openingHours;
+    if (!openingHours || !(weekday in openingHours)) {
+      throw new InvalidBookingError(
+        "The business does not have opening hours configured for this date",
+      );
     }
 
-    const unavailableResourceIds = await bookingRepository.findUnavailableResources(
-      resources.map((resource) => resource.id),
-      startTime,
-      endTime,
+    const businessDayHours = openingHours[weekday];
+    const responseBase = {
+      businessId: business.businessId,
+      categoryId: data.categoryId,
+      appointmentDate: data.appointmentDate,
+      timeZone,
+      slotIntervalMinutes,
+    };
+    if (businessDayHours === null) {
+      return { ...responseBase, isOpen: false, slots: [] };
+    }
+    if (!businessDayHours) {
+      throw new InvalidBookingError(
+        "The business has invalid opening hours configured",
+      );
+    }
+
+    const openMinute = minutesSinceMidnight(businessDayHours.open);
+    const closeMinute = minutesSinceMidnight(businessDayHours.close);
+    if (openMinute >= closeMinute) {
+      throw new InvalidBookingError(
+        "The business closing time must be after its opening time",
+      );
+    }
+
+    const staff = await resourceClient.getActiveStaffForBusiness(
+      business.businessId,
     );
+    const slots: Array<{
+      appointmentTime: string;
+      startTime: Date;
+      endTime: Date;
+    }> = [];
+
+    for (
+      let startMinute = openMinute;
+      startMinute + slotIntervalMinutes <= closeMinute;
+      startMinute += slotIntervalMinutes
+    ) {
+      const appointmentTime = formatLocalTime(startMinute);
+      const startTime = localAppointmentTimeToUtc(
+        data.appointmentDate,
+        appointmentTime,
+        timeZone,
+      );
+      slots.push({
+        appointmentTime,
+        startTime,
+        endTime: new Date(startTime.getTime() + slotIntervalMinutes * 60_000),
+      });
+    }
+
+    const overlappingBookings =
+      slots.length > 0
+        ? await bookingRepository.findOverlappingBookingsForResources(
+            staff.map(({ id }) => id),
+            business.businessId,
+            slots[0].startTime,
+            slots[slots.length - 1].endTime,
+          )
+        : [];
+    const now = Date.now();
+
+    return {
+      ...responseBase,
+      isOpen: true,
+      slots: slots.map((slot) => {
+        const busyResourceIds = new Set(
+          overlappingBookings
+            .filter(
+              (booking) =>
+                booking.startTime < slot.endTime &&
+                booking.endTime > slot.startTime,
+            )
+            .map((booking) => booking.resourceId),
+        );
+        return {
+          appointmentTime: slot.appointmentTime,
+          isAvailable:
+            slot.startTime.getTime() > now &&
+            staff.some(({ id }) => !busyResourceIds.has(id)),
+        };
+      }),
+    };
+  }
+
+  async previewBooking(data: BookingPreviewDTO) {
+    const business = await businessClient.validateBusiness(data.businessId);
+    if (!business) {
+      throw new NotFoundError("Business does not exist");
+    }
+    if (business.type !== data.businessType) {
+      throw new InvalidBookingError(
+        "Business type does not match the selected business",
+      );
+    }
+
+    const category = await resourceClient.validateResourceCategory(
+      data.categoryId,
+    );
+    if (category.businessId !== business.businessId) {
+      throw new InvalidBookingError(
+        "The selected category does not belong to this business",
+      );
+    }
+
+    let startTime: Date;
+    let endTime: Date;
+    if (data.businessType === "HOTEL") {
+      startTime = new Date(`${data.checkIn}T00:00:00Z`);
+      endTime = new Date(`${data.checkOut}T00:00:00Z`);
+      if (
+        Number.isNaN(startTime.getTime()) ||
+        Number.isNaN(endTime.getTime()) ||
+        startTime >= endTime
+      ) {
+        throw new InvalidBookingError(
+          "Check-out date must be after check-in date",
+        );
+      }
+    } else if (data.businessType === "SALON") {
+      startTime = localAppointmentTimeToUtc(
+        data.appointmentDate,
+        data.appointmentTime,
+        business.address?.timezone ?? "UTC",
+      );
+      endTime = new Date(
+        startTime.getTime() +
+          getAppointmentSlotIntervalMinutes(business) * 60 * 1000,
+      );
+    } else {
+      startTime = new Date(data.startTime);
+      if (Number.isNaN(startTime.getTime())) {
+        throw new InvalidBookingError("Invalid appointment start time");
+      }
+      endTime = new Date(
+        startTime.getTime() +
+          getAppointmentSlotIntervalMinutes(business) * 60 * 1000,
+      );
+    }
+
+    const resources =
+      data.businessType === "SALON"
+        ? await resourceClient.getActiveStaffForBusiness(business.businessId)
+        : await resourceClient.getActiveResources(data.categoryId);
+    if (!resources || resources.length === 0) {
+      throw new NotFoundError(
+        data.businessType === "SALON"
+          ? "No active staff found for this business"
+          : "No active resources found for this category",
+      );
+    }
+
+    const overlappingBookings =
+      await bookingRepository.findOverlappingBookingsForResources(
+        resources.map((resource) => resource.id),
+        business.businessId,
+        startTime,
+        endTime,
+      );
     const available = resources.some(
-      (resource) => !unavailableResourceIds.includes(resource.id),
+      (resource) =>
+        !overlappingBookings.some(
+          (booking) =>
+            booking.resourceId === resource.id &&
+            booking.startTime < endTime &&
+            booking.endTime > startTime,
+        ),
     );
 
     if (!available) {
@@ -112,10 +410,7 @@ class BookingService {
       );
     }
 
-    const nights = Math.ceil(
-      (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60 * 24),
-    );
-    const pricePerNight = Number(category.price);
+    const price = Number(category.price);
     const businessImage =
       business.images?.find((image) => image.isCover)?.url ??
       business.images?.[0]?.url ??
@@ -129,26 +424,78 @@ class BookingService {
       .filter(Boolean)
       .join(", ");
 
-    return {
-      business: {
-        id: business.businessId,
-        name: business.businessName,
-        location,
-        image: businessImage,
-      },
-      room: {
+    const businessSummary = {
+      id: business.businessId,
+      name: business.businessName,
+      location,
+      businessLocation: address ?? null,
+      image: businessImage,
+      description: business.description ?? null,
+      phone: business.phone ?? null,
+      email: business.email ?? null,
+    };
+
+    if (data.businessType === "HOTEL") {
+      const nights = Math.ceil(
+        (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60 * 24),
+      );
+      return {
+        business: businessSummary,
+        room: {
+          categoryId: data.categoryId,
+          type: category.name,
+          image: roomImage,
+        },
+        stay: {
+          checkIn: data.checkIn,
+          checkOut: data.checkOut,
+          nights,
+        },
+        pricing: {
+          pricePerNight: price,
+          totalPrice: price * nights,
+          currency: category.currency,
+        },
+        available: true,
+      };
+    }
+
+    if (data.businessType === "SALON") {
+      return {
+        businessId: business.businessId,
+        businessName: business.businessName,
+        businessDescription: business.description ?? null,
+        businessLocation: business.address ?? null,
+        businessImage,
+        phone: business.phone ?? null,
+        email: business.email ?? null,
         categoryId: data.categoryId,
-        type: category.name,
+        categoryName: category.name,
+        categoryDescription: category.description ?? null,
+        categoryImage: roomImage,
+        appointmentDate: data.appointmentDate,
+        appointmentTime: data.appointmentTime,
+        price,
+        currency: category.currency,
+        available: true,
+      };
+    }
+
+    return {
+      business: businessSummary,
+      service: {
+        categoryId: data.categoryId,
+        name: category.name,
         image: roomImage,
+        durationMinutes: getAppointmentSlotIntervalMinutes(business),
       },
-      stay: {
-        checkIn: data.checkIn,
-        checkOut: data.checkOut,
-        nights,
+      appointment: {
+        startTime: startTime.toISOString(),
+        endTime: endTime.toISOString(),
       },
       pricing: {
-        pricePerNight,
-        totalPrice: pricePerNight * nights,
+        price,
+        totalPrice: price,
         currency: category.currency,
       },
       available: true,
@@ -166,24 +513,85 @@ class BookingService {
     businessImage: string | null;
     categoryImage: string | null;
   }> {
-    const startTime = new Date(`${data.checkIn}T00:00:00Z`);
-    const endTime = new Date(`${data.checkOut}T00:00:00Z`);
-
-    // Validate dates
-    if (
-      Number.isNaN(startTime.getTime()) ||
-      Number.isNaN(endTime.getTime()) ||
-      startTime >= endTime
-    ) {
-      throw new InvalidBookingError("Start time must be before end time");
-    }
-
-    //chekc business existence
     const business = await businessClient.validateBusiness(data.businessId);
     if (!business) {
       throw new NotFoundError("Business does not exist");
     }
-    // Fetch resource details
+    return this.createBookingForBusiness(userId, data, business);
+  }
+
+  async createSalonAppointment(
+    userId: string,
+    data: CreateSalonAppointmentInput,
+  ): Promise<{
+    booking: Booking;
+    businessImage: string | null;
+    categoryImage: string | null;
+  }> {
+    const business = await businessClient.validateBusiness(data.businessId);
+    if (business.type !== "SALON") {
+      throw new InvalidBookingError(
+        "This appointment endpoint is only available for salon businesses",
+      );
+    }
+
+    const startTime = localAppointmentTimeToUtc(
+      data.appointmentDate,
+      data.appointmentTime,
+      business.address?.timezone ?? "UTC",
+    );
+
+    return this.createBookingForBusiness(
+      userId,
+      {
+        businessId: data.businessId,
+        categoryId: data.categoryId,
+        businessType: "SALON",
+        startTime: startTime.toISOString(),
+        notes: data.notes,
+      },
+      business,
+    );
+  }
+
+  private async createBookingForBusiness(
+    userId: string,
+    data: CreateBookingDTO,
+    business: Awaited<ReturnType<typeof businessClient.validateBusiness>>,
+  ): Promise<{
+    booking: Booking;
+    businessImage: string | null;
+    categoryImage: string | null;
+  }> {
+    if (business.type !== data.businessType) {
+      throw new InvalidBookingError(
+        "Business type does not match the selected business",
+      );
+    }
+
+    let startTime: Date;
+    let endTime: Date;
+    if (data.businessType === "HOTEL") {
+      startTime = new Date(`${data.checkIn}T00:00:00Z`);
+      endTime = new Date(`${data.checkOut}T00:00:00Z`);
+
+      if (
+        Number.isNaN(startTime.getTime()) ||
+        Number.isNaN(endTime.getTime()) ||
+        startTime >= endTime
+      ) {
+        throw new InvalidBookingError(
+          "Check-out date must be after check-in date",
+        );
+      }
+    } else {
+      startTime = new Date(data.startTime);
+      if (Number.isNaN(startTime.getTime())) {
+        throw new InvalidBookingError("Invalid appointment start time");
+      }
+      endTime = startTime;
+    }
+
     const resource = await resourceClient.validateResourceCategory(
       data.categoryId,
     );
@@ -192,11 +600,23 @@ class BookingService {
         "The selected category does not belong to this business",
       );
     }
-    const allResources = await resourceClient.getActiveResources(
-      data.categoryId,
-    );
+
+    if (data.businessType !== "HOTEL") {
+      endTime = new Date(
+        startTime.getTime() +
+          getAppointmentSlotIntervalMinutes(business) * 60 * 1000,
+      );
+    }
+    const allResources =
+      data.businessType === "SALON"
+        ? await resourceClient.getActiveStaffForBusiness(business.businessId)
+        : await resourceClient.getActiveResources(data.categoryId);
     if (!allResources || allResources.length === 0) {
-      throw new NotFoundError("No active resources found for this category");
+      throw new NotFoundError(
+        data.businessType === "SALON"
+          ? "No active staff found for this business"
+          : "No active resources found for this category",
+      );
     }
     console.log("Active resources fetched:", allResources);
 
@@ -208,7 +628,7 @@ class BookingService {
     // Create booking with snapshot data
     const booking = await bookingRepository.createForAvailableResource(
       allResources.map((item) => item.id),
-      data.categoryId,
+      data.businessType === "SALON" ? business.businessId : data.categoryId,
       startTime,
       endTime,
       {
@@ -230,6 +650,34 @@ class BookingService {
         notes: data.notes,
       },
     );
+
+    if (business.type === "HOTEL" || business.type === "SALON") {
+      try {
+        await authClient.sendCustomerBookingConfirmation({
+          userId,
+          businessType: business.type,
+          bookingReference: booking.bookingReference,
+          businessName: business.businessName,
+          resourceName: resource.name,
+          startTime: booking.startTime.toISOString(),
+          endTime: booking.endTime.toISOString(),
+          price: Number(booking.priceAtBooking),
+          currency: booking.currency,
+          businessLocation: formatBusinessAddress(business.address),
+          businessPhone: business.phone ?? null,
+          businessTimeZone: business.address?.timezone ?? "UTC",
+          hotelCheckInTime: business.businessSettings?.checkInTime ?? null,
+          hotelCheckOutTime: business.businessSettings?.checkOutTime ?? null,
+          cancellationPolicy:
+            business.businessSettings?.cancellationPolicy ?? null,
+        });
+      } catch (error) {
+        logger.error("Booking created but customer confirmation email failed", {
+          bookingReference: booking.bookingReference,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
 
     return {
       booking,

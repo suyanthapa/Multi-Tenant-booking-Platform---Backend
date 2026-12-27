@@ -4,92 +4,149 @@ import { z } from "zod";
  * Validation Schemas using Zod for Booking Service
  */
 
+const base = {
+  businessId: z.string().uuid("Invalid business ID"),
+  categoryId: z.string().uuid("Invalid category ID"),
+  notes: z
+    .string()
+    .trim()
+    .max(1000, "Notes cannot exceed 1000 characters")
+    .optional(),
+};
+
+const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+const appointmentDate = dateOnly.refine((value) => {
+  const date = new Date(`${value}T00:00:00Z`);
+  return (
+    !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+  );
+}, "Invalid appointment date");
+const appointmentTime = z
+  .string()
+  .regex(
+    /^(?:[01]?\d|2[0-3])(?::[0-5]\d)?$/,
+    "Use a time such as 9 or 09:30",
+  )
+  .transform((value) => {
+    const [hour, minute = "00"] = value.split(":");
+    return `${hour.padStart(2, "0")}:${minute}`;
+  });
+const bookingTarget = {
+  businessId: z.string().uuid("Invalid business ID"),
+  categoryId: z.string().uuid("Invalid category ID"),
+};
+
+const appointment = {
+  ...base,
+  startTime: z
+    .string()
+    .datetime({ offset: true, message: "Invalid start time" }),
+};
+
+const validateHotelDates = (
+  data: { checkIn: string; checkOut: string },
+  ctx: z.RefinementCtx,
+) => {
+  const checkIn = new Date(`${data.checkIn}T00:00:00Z`);
+  const checkOut = new Date(`${data.checkOut}T00:00:00Z`);
+
+  if (Number.isNaN(checkIn.getTime())) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["checkIn"],
+      message: "Invalid check-in date",
+    });
+  }
+  if (Number.isNaN(checkOut.getTime())) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["checkOut"],
+      message: "Invalid check-out date",
+    });
+  }
+  if (
+    !Number.isNaN(checkIn.getTime()) &&
+    !Number.isNaN(checkOut.getTime()) &&
+    checkIn >= checkOut
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["checkOut"],
+      message: "Check-out date must be after check-in date",
+    });
+  }
+};
+
 export const createBookingSchema = z.object({
   body: z
-    .object({
-      businessId: z.string().min(1, "Business ID is required"),
-      categoryId: z.string().uuid("Invalid category ID"),
-      checkIn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
-      checkOut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
-      notes: z
-        .string()
-        .trim()
-        .max(1000, "Notes cannot exceed 1000 characters")
-        .optional(),
-    })
+    .discriminatedUnion("businessType", [
+      z
+        .object({
+          ...base,
+          businessType: z.literal("HOTEL"),
+          checkIn: dateOnly,
+          checkOut: dateOnly,
+        })
+        .strict(),
+      z.object({ ...appointment, businessType: z.literal("SALON") }).strict(),
+      z.object({ ...appointment, businessType: z.literal("CLINIC") }).strict(),
+    ])
     .superRefine((data, ctx) => {
-      const checkIn = new Date(`${data.checkIn}T00:00:00Z`);
-      const checkOut = new Date(`${data.checkOut}T00:00:00Z`);
-
-      if (Number.isNaN(checkIn.getTime())) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["checkIn"],
-          message: "Invalid check-in date",
-        });
-      }
-
-      if (Number.isNaN(checkOut.getTime())) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["checkOut"],
-          message: "Invalid check-out date",
-        });
-      }
-
-      if (
-        !Number.isNaN(checkIn.getTime()) &&
-        !Number.isNaN(checkOut.getTime()) &&
-        checkIn >= checkOut
-      ) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["checkOut"],
-          message: "Check-out date must be after check-in date",
-        });
-      }
+      if (data.businessType !== "HOTEL") return;
+      validateHotelDates(data, ctx);
     }),
+});
+
+export const createSalonAppointmentSchema = z.object({
+  body: z
+    .object({
+      ...bookingTarget,
+      appointmentDate,
+      appointmentTime,
+      notes: base.notes,
+    })
+    .strict(),
+});
+
+export const salonAvailabilitySchema = z.object({
+  body: z
+    .object({
+      ...bookingTarget,
+      appointmentDate,
+    })
+    .strict(),
 });
 
 export const bookingPreviewSchema = z.object({
   body: z
-    .object({
-      businessId: z.string().min(1, "Business ID is required"),
-      categoryId: z.string().uuid("Invalid category ID"),
-      checkIn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
-      checkOut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
-    })
+    .discriminatedUnion("businessType", [
+      z
+        .object({
+          ...bookingTarget,
+          businessType: z.literal("HOTEL"),
+          checkIn: dateOnly,
+          checkOut: dateOnly,
+        })
+        .strict(),
+      z
+        .object({
+          ...bookingTarget,
+          businessType: z.literal("SALON"),
+          appointmentDate,
+          appointmentTime,
+        })
+        .strict(),
+      z
+        .object({
+          ...bookingTarget,
+          businessType: z.literal("CLINIC"),
+          startTime: appointment.startTime,
+        })
+        .strict(),
+    ])
     .superRefine((data, ctx) => {
-      const checkIn = new Date(`${data.checkIn}T00:00:00Z`);
-      const checkOut = new Date(`${data.checkOut}T00:00:00Z`);
-
-      if (Number.isNaN(checkIn.getTime())) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["checkIn"],
-          message: "Invalid check-in date",
-        });
-      }
-
-      if (Number.isNaN(checkOut.getTime())) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["checkOut"],
-          message: "Invalid check-out date",
-        });
-      }
-
-      if (
-        !Number.isNaN(checkIn.getTime()) &&
-        !Number.isNaN(checkOut.getTime()) &&
-        checkIn >= checkOut
-      ) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["checkOut"],
-          message: "Check-out date must be after check-in date",
-        });
-      }
+      if (data.businessType !== "HOTEL") return;
+      validateHotelDates(data, ctx);
     }),
 });
 
@@ -287,6 +344,12 @@ export const getVendorResourceStatsSchema = z.object({
 
 // Booking Types
 export type CreateBookingInput = z.infer<typeof createBookingSchema>["body"];
+export type CreateSalonAppointmentInput = z.infer<
+  typeof createSalonAppointmentSchema
+>["body"];
+export type SalonAvailabilityInput = z.infer<
+  typeof salonAvailabilitySchema
+>["body"];
 export type BookingPreviewInput = z.infer<typeof bookingPreviewSchema>["body"];
 export type UpdateBookingInput = z.infer<typeof updateBookingSchema>["body"];
 export type CancelBookingInput = z.infer<typeof cancelBookingSchema>["body"];

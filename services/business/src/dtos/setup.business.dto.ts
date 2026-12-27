@@ -60,11 +60,25 @@ export const setupBasicsSchema = z.object({
       type: z.literal("SALON"),
       description: z.string().min(10).max(500),
       openingHours: openingHoursSchema,
+      slotIntervalMinutes: z.union([
+        z.literal(15),
+        z.literal(20),
+        z.literal(30),
+        z.literal(45),
+        z.literal(60),
+      ]),
     }),
     z.object({
       type: z.literal("CLINIC"),
       description: z.string().min(10).max(500),
       openingHours: openingHoursSchema,
+      slotIntervalMinutes: z.union([
+        z.literal(15),
+        z.literal(20),
+        z.literal(30),
+        z.literal(45),
+        z.literal(60),
+      ]),
     }),
   ]),
 });

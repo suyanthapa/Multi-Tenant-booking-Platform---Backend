@@ -8,6 +8,8 @@ interface ResourceInfo {
   price: number;
   currency: string;
   businessId: string;
+  description?: string | null;
+  durationMinutes?: number | null;
   images?: Array<{
     url: string;
     isCover: boolean;
@@ -88,6 +90,22 @@ class ResourceClient {
       console.error(`[BookingClient Error]: ${error.message}`);
       throw new InternalServerError(
         "Unable to verify business identity at this time.",
+      );
+    }
+  }
+
+  async getActiveStaffForBusiness(
+    businessId: string,
+  ): Promise<ActiveResourceInfo[]> {
+    try {
+      const response = await this.client.get(
+        `/businesses/${businessId}/active-staff`,
+      );
+      return response.data.data;
+    } catch (error: any) {
+      console.error(`[BookingClient Error]: ${error.message}`);
+      throw new InternalServerError(
+        "Unable to retrieve staff for this business at this time.",
       );
     }
   }

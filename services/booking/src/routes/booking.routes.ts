@@ -4,6 +4,8 @@ import { authenticate, authorize } from "../middlewares/auth";
 import { validate } from "../middlewares/validator";
 import {
   createBookingSchema,
+  createSalonAppointmentSchema,
+  salonAvailabilitySchema,
   bookingPreviewSchema,
   updateBookingSchema,
   cancelBookingSchema,
@@ -20,6 +22,22 @@ router.post(
   authorize("CUSTOMER"),
   validate(bookingPreviewSchema),
   bookingController.previewBooking,
+);
+
+router.post(
+  "/availability",
+  authenticate,
+  authorize("CUSTOMER"),
+  validate(salonAvailabilitySchema),
+  bookingController.getSalonAvailability,
+);
+
+router.post(
+  "/create",
+  authenticate,
+  authorize("CUSTOMER"),
+  validate(createSalonAppointmentSchema),
+  bookingController.createSalonAppointment,
 );
 
 /**

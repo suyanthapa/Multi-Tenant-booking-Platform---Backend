@@ -5,10 +5,11 @@ import {
   NotFoundError,
 } from "../utils/errors";
 
-interface BusinessAddress {
+export interface BusinessAddress {
   city?: string;
   state?: string;
   country?: string;
+  timezone?: string;
   [key: string]: unknown;
 }
 
@@ -16,9 +17,28 @@ interface BusinessInfo {
   businessId: string;
   vendorId: string;
   businessName: string;
+  description?: string | null;
   type: "HOTEL" | "CLINIC" | "SALON";
   status: string;
   address?: BusinessAddress | null;
+  businessSettings?: {
+    openingHours?: Partial<
+      Record<
+        | "monday"
+        | "tuesday"
+        | "wednesday"
+        | "thursday"
+        | "friday"
+        | "saturday"
+        | "sunday",
+        { open: string; close: string } | null
+      >
+    > | null;
+    slotIntervalMinutes: number | null;
+    checkInTime?: string | null;
+    checkOutTime?: string | null;
+    cancellationPolicy?: string | null;
+  } | null;
   phone?: string | null;
   email?: string | null;
   images?: Array<{
