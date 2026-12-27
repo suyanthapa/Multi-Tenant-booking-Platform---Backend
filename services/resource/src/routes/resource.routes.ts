@@ -7,6 +7,7 @@ import {
   createResourceSchema,
   updateResourceSchema,
   bulkCreateResourceSchema,
+  bulkCreateStaffSchema,
   typeResourceSchema,
   createCategorySchema,
   updateCategorySchema,
@@ -22,6 +23,14 @@ router.get(
   authenticate,
   authorize("ADMIN"),
   categoryController.getAllCategories,
+);
+
+//get staffs -- resources
+router.get(
+  "/staffs",
+  authenticate,
+  authorize("VENDOR"),
+  resourceController.getAllStaffs,
 );
 
 //get all  categories
@@ -86,6 +95,15 @@ router.post(
   authorize("VENDOR"),
   validate(bulkCreateResourceSchema),
   resourceController.bulkCreateResources,
+);
+
+// Bulk create staff resources (Vendor only)
+router.post(
+  "/bulkCreateStaff",
+  authenticate,
+  authorize("VENDOR"),
+  validate(bulkCreateStaffSchema),
+  resourceController.bulkCreateStaff,
 );
 
 // Get all resources (Public)

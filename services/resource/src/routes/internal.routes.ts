@@ -42,6 +42,12 @@ internalRoutes.get(
 );
 
 internalRoutes.get(
+  "/businesses/:businessId/active-staff",
+  internalAuthMiddleware,
+  ResourceInternalController.getActiveStaffForBusiness,
+);
+
+internalRoutes.get(
   "/businesses/:businessId/dashboard-resources",
   internalAuthMiddleware,
   ResourceInternalController.getDashboardResources,

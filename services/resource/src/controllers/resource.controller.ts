@@ -4,8 +4,10 @@ import { asyncHandler } from "../utils/asyncHandler";
 import {
   UpdateResourceInput,
   BulkCreateResourceInput,
+  BulkCreateStaffInput,
 } from "../utils/validators";
 import { ResourceType } from "@prisma/client";
+import { ForbiddenError } from "../utils/errors";
 
 class ResourceController {
   // Create resource
@@ -33,6 +35,40 @@ class ResourceController {
       success: true,
       data: result,
       message: `${result.count} resources created successfully`,
+    });
+  });
+
+  // Bulk create staff resources
+  bulkCreateStaff = asyncHandler(async (req: Request, res: Response) => {
+    const data: BulkCreateStaffInput = req.body;
+    const businessId = req.user?.businessId;
+
+    if (!businessId) {
+      throw new ForbiddenError("Vendor business not found");
+    }
+
+    const result = await resourceService.bulkCreateStaff(businessId, data);
+
+    res.status(201).json({
+      success: true,
+      data: result,
+      message: `${result.count} resources created successfully`,
+    });
+  });
+
+  // Get all staff resources for the authenticated vendor
+  getAllStaffs = asyncHandler(async (req: Request, res: Response) => {
+    const businessId = req.user?.businessId;
+
+    if (!businessId) {
+      throw new ForbiddenError("Vendor business not found");
+    }
+
+    const staff = await resourceService.getAllStaffs(businessId);
+
+    res.status(200).json({
+      success: true,
+      data: staff,
     });
   });
 

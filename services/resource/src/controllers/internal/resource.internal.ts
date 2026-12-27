@@ -92,6 +92,15 @@ class ResourceInternalController {
     },
   );
 
+  getActiveStaffForBusiness = asyncHandler(
+    async (req: Request, res: Response) => {
+      const data = await resourceService.getActiveStaffForBusiness(
+        req.params.businessId,
+      );
+      successResponse(res, data, "Active staff fetched");
+    },
+  );
+
   getDashboardResources = asyncHandler(async (req: Request, res: Response) => {
     const data = await resourceService.getDashboardResources(
       req.params.businessId,

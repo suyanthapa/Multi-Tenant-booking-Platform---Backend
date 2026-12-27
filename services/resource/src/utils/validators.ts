@@ -42,6 +42,18 @@ export const bulkCreateResourceSchema = z.object({
   }),
 });
 
+export const bulkCreateStaffSchema = z.object({
+  body: z.object({
+    resources: z
+      .array(
+        z.object({
+          name: z.string().min(1),
+        }),
+      )
+      .min(1, "At least one resource is required"),
+  }),
+});
+
 // Query Schema
 export const queryResourceCategorySchema = z.object({
   query: z.object({
@@ -110,6 +122,9 @@ export type CreateResourceInput = z.infer<typeof createResourceSchema>["body"];
 export type UpdateResourceInput = z.infer<typeof updateResourceSchema>["body"];
 export type BulkCreateResourceInput = z.infer<
   typeof bulkCreateResourceSchema
+>["body"];
+export type BulkCreateStaffInput = z.infer<
+  typeof bulkCreateStaffSchema
 >["body"];
 export type QueryResourceCategoryInput = z.infer<
   typeof queryResourceCategorySchema

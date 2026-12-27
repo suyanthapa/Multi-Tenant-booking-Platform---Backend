@@ -4,6 +4,7 @@ import { ForbiddenError, NotFoundError } from "../utils/errors";
 import {
   UpdateResourceInput,
   BulkCreateResourceInput,
+  BulkCreateStaffInput,
 } from "../utils/validators";
 import { CreateResourceDTO } from "../types/interfaces";
 
@@ -25,6 +26,19 @@ class ResourceService {
     const count = await resourceRepository.createMany(resourcesWithBusinessId);
 
     return { count };
+  }
+
+  async bulkCreateStaff(
+    businessId: string,
+    data: BulkCreateStaffInput,
+  ): Promise<{ count: number }> {
+    return this.bulkCreateResources({
+      businessId,
+      resources: data.resources.map(({ name }) => ({
+        name,
+        type: ResourceType.STAFF,
+      })),
+    });
   }
 
   async getResourceById(id: string): Promise<Resource> {
@@ -111,6 +125,28 @@ class ResourceService {
 
   async getResourcesByBusiness(businessId: string): Promise<Resource[]> {
     return resourceRepository.findByBusiness(businessId);
+  }
+
+  async getAllStaffs(businessId: string): Promise<Resource[]> {
+    return resourceRepository.findAllResources({
+      where: { businessId, type: ResourceType.STAFF },
+      orderBy: { createdAt: "desc" },
+    });
+  }
+
+  async getActiveStaffForBusiness(
+    businessId: string,
+  ): Promise<Pick<Resource, "id" | "name" | "type">[]> {
+    const resources = await resourceRepository.findAllResources({
+      where: {
+        businessId,
+        type: ResourceType.STAFF,
+        status: "ACTIVE",
+      },
+      orderBy: { createdAt: "asc" },
+    });
+
+    return resources.map(({ id, name, type }) => ({ id, name, type }));
   }
 
   async getResourcesByType(type: ResourceType): Promise<Resource[]> {
