@@ -74,6 +74,7 @@ enum ResourceType {
     HOTEL_ROOM
     DOCTOR_SLOT
     SALON_CHAIR
+    STAFF
     DESK
     OTHER
 }
