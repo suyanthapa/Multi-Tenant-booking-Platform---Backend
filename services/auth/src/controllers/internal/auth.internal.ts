@@ -3,6 +3,8 @@ import { asyncHandler } from "../../utils/asyncHandler";
 import authService from "../../services/auth.service";
 import { UserStatus } from "@prisma/client";
 import { NotFoundError } from "../../utils/errors";
+import emailService from "../../services/email.service";
+import type { CustomerBookingConfirmationInput } from "../../dtos/bookingEmail.dto";
 
 class AuthInternalController {
   validateUser = asyncHandler(async (req: Request, res: Response) => {
@@ -32,5 +34,20 @@ class AuthInternalController {
       success: true,
     });
   });
+
+  sendCustomerBookingConfirmation = asyncHandler(
+    async (req: Request, res: Response) => {
+      const booking: CustomerBookingConfirmationInput = req.body;
+      const customer = await authService.validateUser(booking.userId);
+
+      await emailService.sendCustomerBookingConfirmation(
+        customer.email,
+        customer.firstName || customer.username,
+        booking,
+      );
+
+      res.status(200).json({ success: true });
+    },
+  );
 }
 export default new AuthInternalController();
