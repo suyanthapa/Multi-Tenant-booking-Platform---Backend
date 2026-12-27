@@ -1,0 +1,25 @@
+meta {
+  name: Create Booking copy
+  type: http
+  seq: 5
+}
+
+post {
+  url: http://localhost:8000/api/bookings/create
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "appointmentDate": "2026-12-28",
+    "appointmentTime": "09:30",
+    "businessId": "f5e07a34-138b-4999-bb0f-8fe56f73ed2f",
+    "categoryId": "1bb9f48b-cce9-4b42-a44e-9fb67071888e"
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

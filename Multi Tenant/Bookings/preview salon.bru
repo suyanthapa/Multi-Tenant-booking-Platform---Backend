@@ -1,0 +1,26 @@
+meta {
+  name: preview salon
+  type: http
+  seq: 7
+}
+
+post {
+  url: http://localhost:8000/api/bookings/preview
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "businessId": "f5e07a34-138b-4999-bb0f-8fe56f73ed2f",
+    "categoryId": "1bb9f48b-cce9-4b42-a44e-9fb67071888e",
+    "businessType": "SALON",
+    "appointmentDate": "2026-12-28",
+    "appointmentTime": "9:30"
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}
