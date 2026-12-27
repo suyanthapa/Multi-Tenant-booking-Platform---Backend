@@ -20,7 +20,7 @@ This root README is the main onboarding guide for running the full backend local
 - Design and architecture docs
 - Bruno API collections for manual testing
 
-## High-Level Architecture
+##  Architecture
 
 Client apps call the API Gateway, and the gateway forwards requests to domain services. Each service owns its own schema and data access layer.
 
